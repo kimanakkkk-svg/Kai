@@ -1,0 +1,2951 @@
+local CONFIG = {
+EXPECTED_PLACE_IDS = nil,
+ITEM_ROOT_NAMES = nil,
+ITEM_PROMPT_KEYWORDS = { "pick", "take", "grab", "collect", "loot" },
+ITEM_NAME_PATTERNS = {
+"keycard", "level%d", "lvl%d", "omni", "o5", "card",
+"medkit", "firstaid", "syringe", "pill", "eyedrops", "bottle", "bandage",
+"gasmask", "hazmat", "vest", "helmet", "nvg", "nightvision", "goggles",
+"radio", "battery", "navigator", "snav", "compass", "flashlight",
+"clipboard", "coin", "wallet", "cup", "document", "origami", "scramble",
+"joint", "cigarette", "note",
+"pistol", "rifle", "smg", "shotgun", "gun", "ammo", "magazine", "grenade",
+"flashbang", "knife", "crowbar", "taser",
+"pickup", "collectible", "loot",
+},
+SCP_ITEM_NUMBERS = { "500", "268", "427", "714", "1025", "1499", "860", "005" },
+ITEM_EXCLUDE_PATTERNS = {
+"door", "reader", "scanner", "keypad", "keyboard", "cardboard", "elevator",
+"gate", "panel", "terminal", "slot", "spawn", "zone", "discard",
+},
+KEYCARD_PATTERNS = { "keycard", "level%d", "lvl%d", "card" },
+TOP_TIER_PATTERNS = { "omni", "o5" },
+SCP_NAME_PATTERNS = { "scp%d%d%d" },
+SCP_ROOM_NUMBERS = {
+"173", "096", "106", "049", "079", "682", "939", "966", "500", "914", "999", "035", "008",
+"294", "426", "513", "1025", "066", "372", "457", "012",
+},
+SCP_EXACT_NAMES = {
+"173", "106", "096", "049", "066", "513", "939", "966", "682", "008", "035",
+"012", "372", "999", "079", "1048", "457",
+"peanut", "shyguy", "plaguedoctor", "larry",
+},
+SCP_EXCLUDE_PATTERNS = {
+"door", "gate", "cell", "chamber", "containment", "room", "zone", "spawn",
+"sign", "label", "plaque", "button", "panel", "terminal", "camera", "glass",
+"wall", "vent", "lock", "control", "console", "corridor", "hall", "entrance",
+"exit", "lift", "elevator", "checkpoint", "area", "poster",
+},
+SCP_TEAM_PATTERNS = { "scp" },
+SCP_COLOR = Color3.fromRGB(255, 70, 70),
+MAX_TRACKED_SCPS = 60,
+MAX_SCP_HIGHLIGHTS = 12,
+MAX_ITEM_EXTENT = 8,
+MAX_TRACKED_ITEMS = 1500,
+MAX_BRING_PER_CLICK = 80,
+BRING_RING_RADIUS = 3,
+BRING_PICKUP_DELAY = 0.08,
+GRAB_DELAY = 0.1,
+PICKUP_ATTEMPTS = 3,
+PICKUP_CONFIRM_TIMEOUT = 0.4,
+PICKUP_NEARBY_RADIUS = 15,
+PULL_RESTORE_DELAY = 0.4,
+LEARN_WINDOW_SECONDS = 15,
+ESP_REFRESH_INTERVAL = 0.1,
+ITEM_PRUNE_INTERVAL = 0.5,
+LIST_REFRESH_INTERVAL = 0.5,
+MAX_LIST_ROWS = 150,
+NEARBY_DUMP_RADIUS = 20,
+WALK_SPEED = { default = 32, min = 16, max = 120, step = 8 },
+FLY_SPEED = { default = 60, min = 20, max = 200, step = 10 },
+MENU_KEY = Enum.KeyCode.RightShift,
+PLAYER_ESP_DEFAULT_COLOR = Color3.fromRGB(255, 255, 255),
+FULLBRIGHT_PROPS = {
+"Brightness", "ExposureCompensation", "Ambient", "OutdoorAmbient",
+"FogStart", "FogEnd", "GlobalShadows",
+},
+ATMOSPHERE_FULLBRIGHT = { Density = 0, Haze = 0 },
+FULLBRIGHT_LEVEL = { default = 5, min = 1, max = 10, step = 1 },
+RANGE = { min = 500, max = 1000, step = 50 },
+PLAYER_RANGE_DEFAULT = 1000,
+SCP_RANGE_DEFAULT = 1000,
+ITEM_RANGE_DEFAULT = 500,
+ROOM_RANGE_DEFAULT = 1000,
+ITEM_MAX_COUNT = { default = 60, min = 10, max = 300, step = 10 },
+ROOM_MAX_COUNT = { default = 25, min = 5, max = 100, step = 5 },
+ITEM_ESP_REFRESH_INTERVAL = 0.2,
+HELD_REFRESH_INTERVAL = 0.3,
+INVENTORY_CONTAINER_NAMES = { "Inventory", "Items", "Backpack", "Loadout" },
+MAX_INVENTORY_LINES = 12,
+ROOM_NAME_PATTERNS = {
+"room", "chamber", "containment", "cell", "gate", "checkpoint", "hall", "corridor",
+"lab", "storage", "cafeteria", "office", "medbay", "armory", "intersection", "tunnel",
+"lobby", "generator", "warhead", "reactor", "server", "security", "airlock", "scp%d%d%d",
+},
+ROOM_EXCLUDE_PATTERNS = {
+"door", "button", "panel", "terminal", "camera", "lamp", "lights", "lighting", "vent",
+"glass", "wall", "floor", "ceiling", "pipe", "sign", "desk", "table", "chair", "locker",
+"crate", "barrel", "decal", "trigger", "spawn", "reader", "keypad", "handle", "stair",
+"ladder", "fence", "elevator",
+},
+ROOM_MIN_EXTENT = 12,
+ROOM_MAX_EXTENT = 250,
+MAX_TRACKED_ROOMS = 400,
+ROOM_COLORS = {
+scp = Color3.fromRGB(255, 150, 70),
+gate = Color3.fromRGB(110, 190, 255),
+room = Color3.fromRGB(235, 235, 235),
+},
+}
+for _, num in ipairs(CONFIG.SCP_ITEM_NUMBERS) do
+table.insert(CONFIG.ITEM_NAME_PATTERNS, "scp" .. num .. "$")
+table.insert(CONFIG.ITEM_NAME_PATTERNS, "scp" .. num .. "%D")
+end
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
+local LocalPlayer = Players.LocalPlayer
+local env = (getgenv and getgenv()) or _G
+if env.ARUXIA_SCPCB and type(env.ARUXIA_SCPCB.Unload) == "function" then
+pcall(env.ARUXIA_SCPCB.Unload)
+end
+if CONFIG.EXPECTED_PLACE_IDS then
+local matched = false
+for _, id in ipairs(CONFIG.EXPECTED_PLACE_IDS) do
+if id == game.PlaceId then
+matched = true
+break
+end
+end
+if not matched then
+warn("[ARUXIA] PlaceId " .. tostring(game.PlaceId) .. " is not in EXPECTED_PLACE_IDS, aborting.")
+return
+end
+end
+local itemRootSet = nil
+if CONFIG.ITEM_ROOT_NAMES then
+itemRootSet = {}
+for _, n in ipairs(CONFIG.ITEM_ROOT_NAMES) do
+itemRootSet[n] = true
+end
+end
+local scpExact = {}
+for _, n in ipairs(CONFIG.SCP_EXACT_NAMES) do
+scpExact[n] = true
+end
+local state = {
+playerEsp = false,
+itemEsp = false,
+scpEsp = false,
+espSelectedOnly = false,
+fly = false,
+noclip = false,
+speed = false,
+grabMode = true,
+autoPickup = true,
+keepPulled = false,
+useLearned = true,
+fullbright = false,
+fbLevel = CONFIG.FULLBRIGHT_LEVEL.default,
+heldEsp = false,
+roomEsp = false,
+roomKeyOnly = false,
+playerRange = CONFIG.PLAYER_RANGE_DEFAULT,
+itemRange = CONFIG.ITEM_RANGE_DEFAULT,
+scpRange = CONFIG.SCP_RANGE_DEFAULT,
+roomRange = CONFIG.ROOM_RANGE_DEFAULT,
+itemMax = CONFIG.ITEM_MAX_COUNT.default,
+roomMax = CONFIG.ROOM_MAX_COUNT.default,
+walkSpeed = CONFIG.WALK_SPEED.default,
+flySpeed = CONFIG.FLY_SPEED.default,
+up = false,
+down = false,
+}
+local conns = {}
+local unloaded = false
+local function connect(signal, fn)
+local c = signal:Connect(fn)
+table.insert(conns, c)
+return c
+end
+local warned = {}
+local function safe(name, fn, ...)
+local ok, err = pcall(fn, ...)
+if not ok and not warned[name] then
+warned[name] = true
+warn("[ARUXIA] " .. name .. " error: " .. tostring(err))
+end
+end
+local function computeFlyVelocity(moveDir, look, upHeld, downHeld, speed)
+local flat = Vector3.new(look.X, 0, look.Z)
+local forward = 0
+if flat.Magnitude > 1e-3 then
+forward = math.clamp(moveDir:Dot(flat.Unit), -1, 1)
+end
+local vertical = look.Y * forward
+if upHeld then
+vertical += 1
+end
+if downHeld then
+vertical -= 1
+end
+local dir = Vector3.new(moveDir.X, vertical, moveDir.Z)
+if dir.Magnitude > 1 then
+dir = dir.Unit
+end
+return dir * speed
+end
+local function squash(s)
+return (string.lower(s):gsub("[^%w]", ""))
+end
+local function prettify(s)
+s = s:gsub("[_%-]+", " ")
+s = s:gsub("(%l)(%u)", "%1 %2")
+s = s:gsub("(%l)(%d)", "%1 %2")
+s = s:gsub("%s+", " ")
+s = s:gsub("^%s+", "")
+s = s:gsub("%s+$", "")
+return s
+end
+local function matchesAny(sq, patterns)
+for _, pat in ipairs(patterns) do
+if sq:find(pat) then
+return true
+end
+end
+return false
+end
+local function isExcludedName(name)
+return matchesAny(squash(name), CONFIG.ITEM_EXCLUDE_PATTERNS)
+end
+local nameCache = {}
+local function matchesCatalog(name)
+local cached = nameCache[name]
+if cached ~= nil then
+return cached
+end
+local sq = squash(name)
+local ok = matchesAny(sq, CONFIG.ITEM_NAME_PATTERNS) and not matchesAny(sq, CONFIG.ITEM_EXCLUDE_PATTERNS)
+nameCache[name] = ok
+return ok
+end
+local scpCache = {}
+local function matchesScpName(name)
+local cached = scpCache[name]
+if cached ~= nil then
+return cached
+end
+local sq = squash(name)
+local ok = (matchesAny(sq, CONFIG.SCP_NAME_PATTERNS) or scpExact[sq] == true)
+and not matchesAny(sq, CONFIG.SCP_EXCLUDE_PATTERNS)
+scpCache[name] = ok
+return ok
+end
+local function scpDisplayName(name)
+local num = name:match("[Ss][Cc][Pp][%s_%-]*(%d[%d%-%.]*)")
+if num then
+return "SCP-" .. num
+end
+if name:match("^%d+$") then
+return "SCP-" .. name
+end
+return prettify(name)
+end
+local function categoryOf(text)
+local sq = squash(text)
+if matchesAny(sq, CONFIG.TOP_TIER_PATTERNS) then
+return "top"
+end
+if matchesAny(sq, CONFIG.KEYCARD_PATTERNS) then
+return "keycard"
+end
+return "other"
+end
+local CATEGORY_COLOR = {
+top = Color3.fromRGB(255, 96, 96),
+keycard = Color3.fromRGB(255, 214, 102),
+other = Color3.fromRGB(255, 255, 255),
+}
+local CATEGORY_ORDER = { top = 1, keycard = 2, other = 3 }
+local THEME = {
+Background = Color3.fromRGB(18, 18, 18),
+Topbar = Color3.fromRGB(26, 26, 26),
+Element = Color3.fromRGB(33, 33, 33),
+ElementStroke = Color3.fromRGB(58, 58, 58),
+Text = Color3.fromRGB(240, 240, 240),
+Muted = Color3.fromRGB(150, 150, 150),
+Accent = Color3.fromRGB(255, 255, 255),
+AccentText = Color3.fromRGB(10, 10, 10),
+}
+local function mk(class, props, parent)
+local o = Instance.new(class)
+for k, v in pairs(props) do
+o[k] = v
+end
+o.Parent = parent
+return o
+end
+local function corner(inst, r)
+return mk("UICorner", { CornerRadius = UDim.new(0, r or 8) }, inst)
+end
+local function stroke(inst, color, transparency)
+return mk("UIStroke", {
+Color = color or THEME.ElementStroke,
+Transparency = transparency or 0,
+Thickness = 1,
+ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+}, inst)
+end
+local function mount(inst)
+local protect = protect_gui or (syn and syn.protect_gui)
+if protect then
+pcall(protect, inst)
+end
+local candidates = {
+function()
+return gethui and gethui()
+end,
+function()
+return game:GetService("CoreGui")
+end,
+function()
+return LocalPlayer:WaitForChild("PlayerGui", 5)
+end,
+}
+for _, get in ipairs(candidates) do
+local ok, parent = pcall(get)
+if ok and parent then
+local ok2 = pcall(function()
+inst.Parent = parent
+end)
+if ok2 and inst.Parent == parent then
+return true
+end
+end
+end
+return false
+end
+local screen = mk("ScreenGui", {
+Name = "ARUXIA_SCPCB",
+ResetOnSpawn = false,
+DisplayOrder = 999,
+ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+IgnoreGuiInset = true,
+})
+local espHolder = mk("Folder", { Name = "ARUXIA_ESP" })
+if not (mount(screen) and mount(espHolder)) then
+warn("[ARUXIA] Could not mount GUI in gethui/CoreGui/PlayerGui.")
+screen:Destroy()
+espHolder:Destroy()
+return
+end
+local function viewport()
+local s = screen.AbsoluteSize
+if s.X < 10 then
+local cam = Workspace.CurrentCamera
+return cam and cam.ViewportSize or Vector2.new(800, 600)
+end
+return s
+end
+local function makeDraggable(target, handle, onTap)
+local dragging, moved, activeInput, startPointer, startAbs = false, false, nil, nil, nil
+connect(handle.InputBegan, function(input)
+if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+dragging, moved = true, false
+activeInput = input
+startPointer = input.Position
+startAbs = target.AbsolutePosition
+local c
+c = input.Changed:Connect(function()
+if input.UserInputState == Enum.UserInputState.End then
+c:Disconnect()
+if dragging and activeInput == input then
+dragging = false
+if not moved and onTap then
+onTap()
+end
+end
+end
+end)
+end
+end)
+connect(UserInputService.InputChanged, function(input)
+if not dragging then
+return
+end
+if input == activeInput or input.UserInputType == Enum.UserInputType.MouseMovement then
+local d = input.Position - startPointer
+if d.Magnitude > 8 then
+moved = true
+end
+if moved then
+local vp = viewport()
+local size = target.AbsoluteSize
+local x = math.clamp(startAbs.X + d.X, 0, math.max(0, vp.X - size.X))
+local y = math.clamp(startAbs.Y + d.Y, 0, math.max(0, vp.Y - size.Y))
+target.Position = UDim2.fromOffset(x, y)
+end
+end
+end)
+end
+local vp0 = viewport()
+local WIN_W = math.clamp(vp0.X - 24, 300, 420)
+local WIN_H = math.clamp(vp0.Y - 90, 320, 470)
+local TOPBAR_H = 46
+local panel = mk("Frame", {
+Name = "Window",
+Size = UDim2.fromOffset(WIN_W, WIN_H),
+Position = UDim2.fromOffset(math.max(8, (vp0.X - WIN_W) / 2), 40),
+BackgroundColor3 = THEME.Background,
+BorderSizePixel = 0,
+ClipsDescendants = true,
+}, screen)
+corner(panel, 12)
+stroke(panel, THEME.ElementStroke)
+local header = mk("Frame", {
+Size = UDim2.new(1, 0, 0, TOPBAR_H),
+BackgroundColor3 = THEME.Topbar,
+BorderSizePixel = 0,
+Active = true,
+}, panel)
+corner(header, 12)
+mk("Frame", {
+Size = UDim2.new(1, 0, 0, 12),
+Position = UDim2.new(0, 0, 1, -12),
+BackgroundColor3 = THEME.Topbar,
+BorderSizePixel = 0,
+}, header)
+mk("TextLabel", {
+Size = UDim2.new(1, -90, 0, 18),
+Position = UDim2.fromOffset(14, 7),
+BackgroundTransparency = 1,
+Text = "ARUXIA HUB",
+Font = Enum.Font.GothamBold,
+TextSize = 15,
+TextColor3 = THEME.Text,
+TextXAlignment = Enum.TextXAlignment.Left,
+}, header)
+mk("TextLabel", {
+Size = UDim2.new(1, -90, 0, 14),
+Position = UDim2.fromOffset(14, 25),
+BackgroundTransparency = 1,
+Text = "SCP: Containment Breach",
+Font = Enum.Font.Gotham,
+TextSize = 11,
+TextColor3 = THEME.Muted,
+TextXAlignment = Enum.TextXAlignment.Left,
+}, header)
+local function topButton(text, xOffset)
+local b = mk("TextButton", {
+Size = UDim2.fromOffset(28, 28),
+Position = UDim2.new(1, xOffset, 0.5, -14),
+Text = text,
+Font = Enum.Font.GothamBold,
+TextSize = 14,
+TextColor3 = THEME.Text,
+BackgroundColor3 = THEME.Element,
+AutoButtonColor = true,
+BorderSizePixel = 0,
+}, header)
+corner(b, 8)
+return b
+end
+local hideBtn = topButton("-", -70)
+local closeBtn = topButton("x", -36)
+makeDraggable(panel, header, nil)
+local tabBar = mk("ScrollingFrame", {
+Position = UDim2.fromOffset(10, TOPBAR_H + 8),
+Size = UDim2.new(1, -20, 0, 30),
+BackgroundTransparency = 1,
+BorderSizePixel = 0,
+ScrollBarThickness = 0,
+CanvasSize = UDim2.new(0, 0, 0, 0),
+AutomaticCanvasSize = Enum.AutomaticSize.X,
+ScrollingDirection = Enum.ScrollingDirection.X,
+}, panel)
+mk("UIListLayout", {
+FillDirection = Enum.FillDirection.Horizontal,
+VerticalAlignment = Enum.VerticalAlignment.Center,
+Padding = UDim.new(0, 6),
+SortOrder = Enum.SortOrder.LayoutOrder,
+}, tabBar)
+local pageHolder = mk("Frame", {
+Position = UDim2.fromOffset(10, TOPBAR_H + 46),
+Size = UDim2.new(1, -20, 1, -(TOPBAR_H + 46 + 10)),
+BackgroundTransparency = 1,
+}, panel)
+local toast = mk("CanvasGroup", {
+Size = UDim2.fromOffset(240, 48),
+AnchorPoint = Vector2.new(1, 1),
+Position = UDim2.new(1, -12, 1, -14),
+BackgroundColor3 = THEME.Topbar,
+BorderSizePixel = 0,
+GroupTransparency = 1,
+}, screen)
+corner(toast, 10)
+stroke(toast, THEME.ElementStroke)
+mk("TextLabel", {
+Size = UDim2.new(1, -24, 0, 12),
+Position = UDim2.fromOffset(12, 5),
+BackgroundTransparency = 1,
+Text = "ARUXIA",
+Font = Enum.Font.GothamBold,
+TextSize = 10,
+TextColor3 = THEME.Muted,
+TextXAlignment = Enum.TextXAlignment.Left,
+}, toast)
+local toastText = mk("TextLabel", {
+Size = UDim2.new(1, -24, 0, 26),
+Position = UDim2.fromOffset(12, 18),
+BackgroundTransparency = 1,
+Text = "",
+Font = Enum.Font.Gotham,
+TextSize = 12,
+TextColor3 = THEME.Text,
+TextWrapped = true,
+TextXAlignment = Enum.TextXAlignment.Left,
+TextYAlignment = Enum.TextYAlignment.Top,
+}, toast)
+local toastToken = 0
+local function setStatus(text)
+toastText.Text = text
+toastToken += 1
+local token = toastToken
+TweenService:Create(toast, TweenInfo.new(0.15), { GroupTransparency = 0 }):Play()
+task.delay(3.5, function()
+if toastToken == token and toast.Parent then
+TweenService:Create(toast, TweenInfo.new(0.3), { GroupTransparency = 1 }):Play()
+end
+end)
+end
+local pages, tabButtons, pageOrder, tabHooks = {}, {}, {}, {}
+local currentTab = "Visuals"
+local features = {}
+local renderAllFloats = function() end
+local function registerFeature(def)
+features[#features + 1] = def
+end
+local function newPage(name)
+local page = mk("ScrollingFrame", {
+Size = UDim2.fromScale(1, 1),
+BackgroundTransparency = 1,
+BorderSizePixel = 0,
+ScrollBarThickness = 2,
+ScrollBarImageColor3 = THEME.Muted,
+CanvasSize = UDim2.new(0, 0, 0, 0),
+AutomaticCanvasSize = Enum.AutomaticSize.Y,
+ScrollingDirection = Enum.ScrollingDirection.Y,
+Visible = false,
+}, pageHolder)
+mk("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, page)
+mk("UIPadding", { PaddingRight = UDim.new(0, 4), PaddingBottom = UDim.new(0, 8) }, page)
+pages[name] = page
+pageOrder[page] = 0
+return page
+end
+local function showTab(name)
+currentTab = name
+for n, page in pairs(pages) do
+page.Visible = (n == name)
+end
+for n, b in pairs(tabButtons) do
+local on = (n == name)
+b.BackgroundColor3 = on and THEME.Accent or THEME.Element
+b.TextColor3 = on and THEME.AccentText or THEME.Muted
+end
+if tabHooks[name] then
+tabHooks[name]()
+end
+end
+local function addTab(name, index)
+local b = mk("TextButton", {
+Size = UDim2.fromOffset(math.max(70, #name * 9 + 26), 28),
+Text = name,
+Font = Enum.Font.GothamMedium,
+TextSize = 12,
+AutoButtonColor = false,
+BorderSizePixel = 0,
+LayoutOrder = index,
+}, tabBar)
+corner(b, 8)
+tabButtons[name] = b
+connect(b.Activated, function()
+showTab(name)
+end)
+end
+local function newCard(page, height)
+pageOrder[page] += 1
+local card = mk("Frame", {
+Size = UDim2.new(1, 0, 0, height or 42),
+BackgroundColor3 = THEME.Element,
+BorderSizePixel = 0,
+LayoutOrder = pageOrder[page],
+}, page)
+corner(card, 8)
+stroke(card, THEME.ElementStroke)
+return card
+end
+local function addSection(page, text)
+pageOrder[page] += 1
+mk("TextLabel", {
+Size = UDim2.new(1, 0, 0, 20),
+BackgroundTransparency = 1,
+Text = string.upper(text),
+Font = Enum.Font.GothamBold,
+TextSize = 10,
+TextColor3 = THEME.Muted,
+TextXAlignment = Enum.TextXAlignment.Left,
+LayoutOrder = pageOrder[page],
+}, page)
+end
+local function addToggle(page, text, key, onChange, id, short)
+local card = newCard(page, 42)
+mk("TextLabel", {
+Size = UDim2.new(1, -70, 1, 0),
+Position = UDim2.fromOffset(14, 0),
+BackgroundTransparency = 1,
+Text = text,
+Font = Enum.Font.GothamMedium,
+TextSize = 13,
+TextColor3 = THEME.Text,
+TextXAlignment = Enum.TextXAlignment.Left,
+}, card)
+local track = mk("Frame", {
+Size = UDim2.fromOffset(40, 22),
+Position = UDim2.new(1, -52, 0.5, -11),
+BackgroundColor3 = THEME.ElementStroke,
+BorderSizePixel = 0,
+}, card)
+corner(track, 11)
+local knob = mk("Frame", {
+Size = UDim2.fromOffset(16, 16),
+Position = UDim2.fromOffset(3, 3),
+BackgroundColor3 = THEME.Text,
+BorderSizePixel = 0,
+}, track)
+corner(knob, 8)
+local hit = mk("TextButton", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "" }, card)
+local function render(animate)
+local on = state[key]
+local info = TweenInfo.new(animate and 0.12 or 0)
+TweenService:Create(track, info, { BackgroundColor3 = on and THEME.Accent or THEME.ElementStroke }):Play()
+TweenService:Create(knob, info, {
+Position = on and UDim2.fromOffset(21, 3) or UDim2.fromOffset(3, 3),
+BackgroundColor3 = on and THEME.AccentText or THEME.Text,
+}):Play()
+end
+local function flip()
+state[key] = not state[key]
+render(true)
+if onChange then
+onChange(state[key])
+end
+renderAllFloats()
+end
+connect(hit.Activated, flip)
+render(false)
+if id then
+registerFeature({ id = id, label = text, short = short or string.upper(id), kind = "toggle", key = key, flip = flip })
+end
+end
+local function addSlider(page, text, key, cfg, format, onChange)
+local card = newCard(page, 62)
+mk("TextLabel", {
+Size = UDim2.new(1, -110, 0, 18),
+Position = UDim2.fromOffset(14, 7),
+BackgroundTransparency = 1,
+Text = text,
+Font = Enum.Font.GothamMedium,
+TextSize = 13,
+TextColor3 = THEME.Text,
+TextXAlignment = Enum.TextXAlignment.Left,
+}, card)
+local valueLabel = mk("TextLabel", {
+Size = UDim2.fromOffset(90, 18),
+Position = UDim2.new(1, -104, 0, 7),
+BackgroundTransparency = 1,
+Font = Enum.Font.GothamBold,
+TextSize = 12,
+TextColor3 = THEME.Text,
+TextXAlignment = Enum.TextXAlignment.Right,
+}, card)
+local track = mk("Frame", {
+Size = UDim2.new(1, -96, 0, 8),
+Position = UDim2.fromOffset(48, 42),
+BackgroundColor3 = THEME.ElementStroke,
+BorderSizePixel = 0,
+}, card)
+corner(track, 4)
+local fill = mk("Frame", {
+Size = UDim2.fromScale(0, 1),
+BackgroundColor3 = THEME.Accent,
+BorderSizePixel = 0,
+}, track)
+corner(fill, 4)
+local hit = mk("TextButton", {
+Size = UDim2.new(1, -96, 0, 34),
+Position = UDim2.fromOffset(48, 29),
+BackgroundTransparency = 1,
+Text = "",
+}, card)
+local function display(v)
+return format and format(v) or tostring(v)
+end
+local function render()
+local rel = (state[key] - cfg.min) / (cfg.max - cfg.min)
+fill.Size = UDim2.fromScale(math.clamp(rel, 0, 1), 1)
+valueLabel.Text = display(state[key])
+end
+local function setValue(v)
+v = cfg.min + math.floor((v - cfg.min) / cfg.step + 0.5) * cfg.step
+v = math.clamp(v, cfg.min, cfg.max)
+if v ~= state[key] then
+state[key] = v
+render()
+if onChange then
+onChange(v)
+end
+setStatus(string.format("%s: %s", text, display(v)))
+end
+end
+local function stepButton(symbol, position, delta)
+local b = mk("TextButton", {
+Size = UDim2.fromOffset(30, 28),
+Position = position,
+Text = symbol,
+Font = Enum.Font.GothamBold,
+TextSize = 16,
+TextColor3 = THEME.Text,
+BackgroundColor3 = THEME.Background,
+AutoButtonColor = true,
+BorderSizePixel = 0,
+}, card)
+corner(b, 7)
+stroke(b, THEME.ElementStroke)
+connect(b.Activated, function()
+setValue(state[key] + delta)
+end)
+end
+stepButton("-", UDim2.fromOffset(10, 31), -cfg.step)
+stepButton("+", UDim2.new(1, -40, 0, 31), cfg.step)
+local activeInput, startX, startValue = nil, 0, 0
+connect(hit.InputBegan, function(input)
+if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+activeInput = input
+startX = input.Position.X
+startValue = state[key]
+page.ScrollingEnabled = false
+local c
+c = input.Changed:Connect(function()
+if input.UserInputState == Enum.UserInputState.End then
+c:Disconnect()
+if activeInput == input then
+activeInput = nil
+page.ScrollingEnabled = true
+end
+end
+end)
+end
+end)
+connect(UserInputService.InputChanged, function(input)
+if activeInput and (input == activeInput or input.UserInputType == Enum.UserInputType.MouseMovement) then
+local width = math.max(1, track.AbsoluteSize.X)
+setValue(startValue + (input.Position.X - startX) / width * (cfg.max - cfg.min))
+end
+end)
+render()
+end
+local function addButtonRow(page, defs)
+pageOrder[page] += 1
+local row = mk("Frame", {
+Size = UDim2.new(1, 0, 0, 38),
+BackgroundTransparency = 1,
+LayoutOrder = pageOrder[page],
+}, page)
+local n = #defs
+for i, d in ipairs(defs) do
+local b = mk("TextButton", {
+Size = UDim2.new(1 / n, -4, 1, 0),
+Position = UDim2.new((i - 1) / n, 2, 0, 0),
+Text = d.text,
+Font = Enum.Font.GothamMedium,
+TextSize = 12,
+TextColor3 = d.primary and THEME.AccentText or THEME.Text,
+BackgroundColor3 = d.primary and THEME.Accent or THEME.Element,
+AutoButtonColor = true,
+BorderSizePixel = 0,
+TextTruncate = Enum.TextTruncate.AtEnd,
+}, row)
+corner(b, 8)
+if not d.primary then
+stroke(b, THEME.ElementStroke)
+end
+if d.hold then
+local function isPress(input)
+return input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch
+end
+connect(b.InputBegan, function(input)
+if isPress(input) then
+state[d.hold] = true
+end
+end)
+connect(b.InputEnded, function(input)
+if isPress(input) then
+state[d.hold] = false
+end
+end)
+else
+connect(b.Activated, d.fn)
+end
+if d.id then
+registerFeature({ id = d.id, label = d.text, short = d.short or string.upper(d.id), kind = "action", run = d.fn })
+end
+end
+end
+local function addInput(page, placeholder, onChange)
+local card = newCard(page, 38)
+local box = mk("TextBox", {
+Size = UDim2.new(1, -28, 1, 0),
+Position = UDim2.fromOffset(14, 0),
+BackgroundTransparency = 1,
+Text = "",
+PlaceholderText = placeholder,
+PlaceholderColor3 = THEME.Muted,
+ClearTextOnFocus = false,
+Font = Enum.Font.Gotham,
+TextSize = 13,
+TextColor3 = THEME.Text,
+TextXAlignment = Enum.TextXAlignment.Left,
+}, card)
+connect(box:GetPropertyChangedSignal("Text"), function()
+onChange(box.Text)
+end)
+end
+local function getOrigin()
+local char = LocalPlayer.Character
+local hrp = char and char:FindFirstChild("HumanoidRootPart")
+if hrp then
+return hrp.Position
+end
+local cam = Workspace.CurrentCamera
+return cam and cam.CFrame.Position or Vector3.zero
+end
+local function belongsToPlayer(inst)
+local model = inst:FindFirstAncestorOfClass("Model")
+while model do
+if Players:GetPlayerFromCharacter(model) then
+return true
+end
+model = model:FindFirstAncestorOfClass("Model")
+end
+return false
+end
+local function hasTrackedAncestor(inst, tbl)
+local cur = inst.Parent
+while cur and cur ~= Workspace do
+if tbl[cur] then
+return true
+end
+cur = cur.Parent
+end
+return false
+end
+local function effectiveRange(value, cfg)
+return math.clamp(value, cfg.min, cfg.max)
+end
+local function summarizeNames(list)
+local order, counts = {}, {}
+for _, nm in ipairs(list) do
+if not counts[nm] then
+counts[nm] = 0
+order[#order + 1] = nm
+end
+counts[nm] += 1
+end
+local out = {}
+for _, nm in ipairs(order) do
+out[#out + 1] = counts[nm] > 1 and string.format("%s x%d", nm, counts[nm]) or nm
+end
+return out
+end
+local playerEsp = {}
+local function clearPlayerEsp(p)
+local e = playerEsp[p]
+if e then
+pcall(function()
+e.hl:Destroy()
+end)
+pcall(function()
+e.gui:Destroy()
+end)
+playerEsp[p] = nil
+end
+end
+local function clearAllPlayerEsp()
+for p in pairs(playerEsp) do
+clearPlayerEsp(p)
+end
+end
+local function ensurePlayerEsp(p)
+local char = p.Character
+if not char then
+clearPlayerEsp(p)
+return nil
+end
+local e = playerEsp[p]
+if e and e.char == char and e.gui.Parent then
+return e
+end
+clearPlayerEsp(p)
+local anchor = char:FindFirstChild("Head") or char:FindFirstChild("HumanoidRootPart")
+if not anchor then
+return nil
+end
+local hl = mk("Highlight", {
+Adornee = char,
+FillTransparency = 0.65,
+OutlineTransparency = 0,
+DepthMode = Enum.HighlightDepthMode.AlwaysOnTop,
+}, espHolder)
+local gui = mk("BillboardGui", {
+Adornee = anchor,
+AlwaysOnTop = true,
+Size = UDim2.fromOffset(200, 34),
+StudsOffset = Vector3.new(0, 2.6, 0),
+}, espHolder)
+local label = mk("TextLabel", {
+Size = UDim2.fromScale(1, 1),
+BackgroundTransparency = 1,
+Font = Enum.Font.GothamBold,
+TextSize = 13,
+TextStrokeTransparency = 0.4,
+TextColor3 = CONFIG.PLAYER_ESP_DEFAULT_COLOR,
+Text = "",
+}, gui)
+e = { char = char, hl = hl, gui = gui, label = label }
+playerEsp[p] = e
+return e
+end
+local function refreshPlayerEsp(origin)
+if not state.playerEsp then
+if next(playerEsp) ~= nil then
+clearAllPlayerEsp()
+end
+return
+end
+local range = effectiveRange(state.playerRange, CONFIG.RANGE)
+for _, p in ipairs(Players:GetPlayers()) do
+if p ~= LocalPlayer then
+local char = p.Character
+local root = char and char:FindFirstChild("HumanoidRootPart")
+local dist = root and (root.Position - origin).Magnitude or math.huge
+if root and dist <= range then
+local e = ensurePlayerEsp(p)
+if e then
+local hum = char:FindFirstChildOfClass("Humanoid")
+local teamName = p.Team and p.Team.Name or nil
+local color = p.Team and p.TeamColor.Color or CONFIG.PLAYER_ESP_DEFAULT_COLOR
+if teamName and matchesAny(squash(teamName), CONFIG.SCP_TEAM_PATTERNS) then
+color = CONFIG.SCP_COLOR
+end
+local hp = hum and math.floor(hum.Health) or 0
+local title = p.DisplayName .. (teamName and (" [" .. teamName .. "]") or "")
+e.label.Text = string.format("%s\n%d st | HP %d", title, math.floor(dist), hp)
+e.label.TextColor3 = color
+e.hl.FillColor = color
+e.hl.OutlineColor = color
+end
+else
+clearPlayerEsp(p)
+end
+end
+end
+end
+local heldEsp = {}
+local function clearHeldEsp(p)
+local e = heldEsp[p]
+if e then
+pcall(function()
+e.gui:Destroy()
+end)
+heldEsp[p] = nil
+end
+end
+local function clearAllHeldEsp()
+for p in pairs(heldEsp) do
+clearHeldEsp(p)
+end
+end
+local function collectCarried(p)
+local hands, inv, visited = {}, {}, {}
+local char = p.Character
+if char then
+for _, c in ipairs(char:GetChildren()) do
+if c:IsA("Tool") then
+hands[#hands + 1] = prettify(c.Name)
+end
+end
+end
+local function scan(container)
+if not container or visited[container] then
+return
+end
+visited[container] = true
+for _, c in ipairs(container:GetChildren()) do
+if #inv >= CONFIG.MAX_INVENTORY_LINES then
+return
+end
+if not c:IsA("LuaSourceContainer") then
+inv[#inv + 1] = prettify(c.Name)
+end
+end
+end
+scan(p:FindFirstChildOfClass("Backpack"))
+for _, nm in ipairs(CONFIG.INVENTORY_CONTAINER_NAMES) do
+scan(p:FindFirstChild(nm))
+if char then
+scan(char:FindFirstChild(nm))
+end
+end
+local category = "other"
+for _, list in ipairs({ hands, inv }) do
+for _, nm in ipairs(list) do
+local c = categoryOf(nm)
+if CATEGORY_ORDER[c] < CATEGORY_ORDER[category] then
+category = c
+end
+end
+end
+return hands, inv, category
+end
+local function refreshHeldEsp(origin)
+if not state.heldEsp then
+if next(heldEsp) ~= nil then
+clearAllHeldEsp()
+end
+return
+end
+local range = effectiveRange(state.playerRange, CONFIG.RANGE)
+for _, p in ipairs(Players:GetPlayers()) do
+if p ~= LocalPlayer then
+local char = p.Character
+local root = char and char:FindFirstChild("HumanoidRootPart")
+if root and (root.Position - origin).Magnitude <= range then
+local hands, inv, category = collectCarried(p)
+if #hands + #inv == 0 then
+clearHeldEsp(p)
+else
+local e = heldEsp[p]
+if not e or e.root ~= root or not e.gui.Parent then
+clearHeldEsp(p)
+local gui = mk("BillboardGui", {
+Adornee = root,
+AlwaysOnTop = true,
+Size = UDim2.fromOffset(230, 46),
+StudsOffset = Vector3.new(0, -1.6, 0),
+}, espHolder)
+local label = mk("TextLabel", {
+Size = UDim2.fromScale(1, 1),
+BackgroundTransparency = 1,
+Font = Enum.Font.GothamBold,
+TextSize = 12,
+TextWrapped = true,
+TextStrokeTransparency = 0.3,
+TextColor3 = CATEGORY_COLOR.other,
+Text = "",
+}, gui)
+e = { gui = gui, label = label, root = root }
+heldEsp[p] = e
+end
+local lines = {}
+if #hands > 0 then
+lines[#lines + 1] = "Hand: " .. table.concat(summarizeNames(hands), ", ")
+end
+if #inv > 0 then
+lines[#lines + 1] = "Inv: " .. table.concat(summarizeNames(inv), ", ")
+end
+e.label.Text = table.concat(lines, "\n")
+e.label.TextColor3 = CATEGORY_COLOR[category]
+end
+else
+clearHeldEsp(p)
+end
+end
+end
+end
+connect(Players.PlayerRemoving, function(p)
+clearPlayerEsp(p)
+clearHeldEsp(p)
+end)
+local items = {}
+local itemCount = 0
+local itemEsp = {}
+local scps = {}
+local scpCount = 0
+local scpEsp = {}
+local selected = {}
+local groupsDirty = true
+local function clearItemEsp(inst)
+local e = itemEsp[inst]
+if e then
+pcall(function()
+e.gui:Destroy()
+end)
+itemEsp[inst] = nil
+end
+end
+local function clearScpEsp(inst)
+local e = scpEsp[inst]
+if e then
+pcall(function()
+e.gui:Destroy()
+end)
+if e.hl then
+pcall(function()
+e.hl:Destroy()
+end)
+end
+scpEsp[inst] = nil
+end
+end
+local function unregisterItem(inst)
+if items[inst] then
+items[inst] = nil
+itemCount -= 1
+groupsDirty = true
+end
+clearItemEsp(inst)
+end
+local function unregisterScp(inst)
+if scps[inst] then
+scps[inst] = nil
+scpCount -= 1
+end
+clearScpEsp(inst)
+end
+local function clearAllTracked()
+for inst in pairs(items) do
+unregisterItem(inst)
+end
+for inst in pairs(scps) do
+unregisterScp(inst)
+end
+end
+local function isUnderConfiguredRoot(inst)
+if not itemRootSet then
+return true
+end
+local cur = inst
+while cur and cur.Parent ~= Workspace do
+cur = cur.Parent
+end
+return cur ~= nil and itemRootSet[cur.Name] == true
+end
+local function rootPartOf(inst)
+if inst:IsA("BasePart") then
+return inst
+end
+if inst:IsA("Tool") then
+local h = inst:FindFirstChild("Handle")
+if h and h:IsA("BasePart") then
+return h
+end
+return inst:FindFirstChildWhichIsA("BasePart", true)
+end
+if inst:IsA("Model") then
+return inst.PrimaryPart or inst:FindFirstChildWhichIsA("BasePart", true)
+end
+return nil
+end
+local function scpRootOf(inst)
+if inst:IsA("BasePart") then
+return inst
+end
+if inst:IsA("Model") then
+local hrp = inst:FindFirstChild("HumanoidRootPart")
+if hrp and hrp:IsA("BasePart") then
+return hrp
+end
+return inst.PrimaryPart or inst:FindFirstChildWhichIsA("BasePart", true)
+end
+return nil
+end
+local function plausibleItem(inst)
+if inst:IsA("Terrain") then
+return false
+end
+if inst:IsA("BasePart") then
+local s = inst.Size
+return math.max(s.X, s.Y, s.Z) <= CONFIG.MAX_ITEM_EXTENT
+end
+if inst:IsA("Model") then
+if inst:FindFirstChildOfClass("Humanoid") then
+return false
+end
+local ok, size = pcall(function()
+return inst:GetExtentsSize()
+end)
+return ok and math.max(size.X, size.Y, size.Z) <= CONFIG.MAX_ITEM_EXTENT
+end
+return true
+end
+local function deriveDisplayName(inst, prompt)
+for _, attr in ipairs({ "DisplayName", "ItemName", "Name" }) do
+local v = inst:GetAttribute(attr)
+if type(v) == "string" and v ~= "" then
+return prettify(v)
+end
+end
+if prompt then
+local ot = prompt.ObjectText
+if ot ~= "" and ot:lower() ~= prompt.ActionText:lower() then
+return prettify(ot)
+end
+end
+return prettify(inst.Name)
+end
+local function registerItem(inst, prompt)
+local existing = items[inst]
+if existing then
+if prompt and not existing.prompt then
+existing.prompt = prompt
+end
+return
+end
+if itemCount >= CONFIG.MAX_TRACKED_ITEMS then
+return
+end
+local root = rootPartOf(inst)
+if not root then
+return
+end
+local display = deriveDisplayName(inst, prompt)
+if display == "" then
+display = inst.Name
+end
+items[inst] = {
+inst = inst,
+root = root,
+prompt = prompt,
+display = display,
+key = display:lower(),
+category = categoryOf(display .. " " .. inst.Name),
+}
+itemCount += 1
+groupsDirty = true
+end
+local function registerScp(inst)
+if scps[inst] or scpCount >= CONFIG.MAX_TRACKED_SCPS then
+return
+end
+local root = scpRootOf(inst)
+if not root then
+return
+end
+scps[inst] = { inst = inst, root = root, display = scpDisplayName(inst.Name) }
+scpCount += 1
+end
+local function resolveTarget(holder)
+if holder:IsA("Attachment") then
+holder = holder.Parent
+end
+if not holder then
+return nil
+end
+if holder:IsA("Tool") then
+return holder
+end
+local tool = holder:FindFirstAncestorOfClass("Tool")
+if tool then
+return tool
+end
+local model = holder:IsA("Model") and holder or holder:FindFirstAncestorOfClass("Model")
+if model and model ~= Workspace and plausibleItem(model) then
+return model
+end
+return holder
+end
+local function considerInstance(inst)
+if unloaded or not inst.Parent then
+return
+end
+if inst:IsA("Tool") then
+if isUnderConfiguredRoot(inst) and not belongsToPlayer(inst) then
+registerItem(inst, inst:FindFirstChildWhichIsA("ProximityPrompt", true))
+end
+return
+end
+if inst:IsA("ProximityPrompt") then
+local text = (inst.ActionText .. " " .. inst.ObjectText):lower()
+local matched = matchesCatalog(inst.ObjectText)
+if not matched then
+for _, kw in ipairs(CONFIG.ITEM_PROMPT_KEYWORDS) do
+if text:find(kw, 1, true) then
+matched = true
+break
+end
+end
+end
+if not matched or not isUnderConfiguredRoot(inst) or belongsToPlayer(inst) then
+return
+end
+local target = inst.Parent and resolveTarget(inst.Parent)
+if target and not isExcludedName(target.Name) and plausibleItem(target) then
+registerItem(target, inst)
+end
+return
+end
+if inst:IsA("ClickDetector") then
+local target = inst.Parent and resolveTarget(inst.Parent)
+if
+target
+and (matchesCatalog(target.Name) or (inst.Parent and matchesCatalog(inst.Parent.Name)))
+and plausibleItem(target)
+and isUnderConfiguredRoot(inst)
+and not belongsToPlayer(inst)
+then
+registerItem(target, nil)
+end
+return
+end
+if inst:IsA("Model") or inst:IsA("BasePart") then
+local name = inst.Name
+local scpName = matchesScpName(name)
+local itemName = matchesCatalog(name)
+if not scpName and not itemName then
+return
+end
+if inst:IsA("Terrain") or belongsToPlayer(inst) then
+return
+end
+if scpName then
+local humanoid = inst:IsA("Model") and inst:FindFirstChildOfClass("Humanoid") ~= nil
+local itemLike = itemName and plausibleItem(inst)
+if humanoid or not itemLike then
+if not hasTrackedAncestor(inst, scps) then
+registerScp(inst)
+end
+return
+end
+end
+if
+itemName
+and isUnderConfiguredRoot(inst)
+and not hasTrackedAncestor(inst, items)
+and plausibleItem(inst)
+then
+registerItem(inst, nil)
+end
+end
+end
+local function pruneTracked()
+for inst, entry in pairs(items) do
+local root = entry.root
+if
+not inst.Parent
+or not inst:IsDescendantOf(Workspace)
+or not root
+or not root.Parent
+or belongsToPlayer(inst)
+then
+unregisterItem(inst)
+end
+end
+for inst, entry in pairs(scps) do
+if not inst.Parent or not inst:IsDescendantOf(Workspace) or belongsToPlayer(inst) then
+unregisterScp(inst)
+elseif not entry.root or not entry.root.Parent then
+local nr = scpRootOf(inst)
+if nr then
+entry.root = nr
+else
+unregisterScp(inst)
+end
+end
+end
+end
+local function hasSelection()
+return next(selected) ~= nil
+end
+local scanGen = 0
+local function scanWorkspace()
+scanGen += 1
+local gen = scanGen
+setStatus("Scanning...")
+task.spawn(function()
+local n = 0
+for _, d in ipairs(Workspace:GetDescendants()) do
+if unloaded or gen ~= scanGen then
+return
+end
+safe("scan", considerInstance, d)
+n += 1
+if n % 3000 == 0 then
+task.wait()
+end
+end
+groupsDirty = true
+setStatus(string.format("Scan done: %d items, %d SCPs", itemCount, scpCount))
+end)
+end
+local function isCandidateClass(d)
+return d:IsA("Tool")
+or d:IsA("ProximityPrompt")
+or d:IsA("ClickDetector")
+or d:IsA("Model")
+or d:IsA("Folder")
+or d:IsA("BasePart")
+end
+connect(Workspace.DescendantAdded, function(d)
+if isCandidateClass(d) then
+task.defer(function()
+safe("descendantAdded", considerInstance, d)
+end)
+end
+end)
+local learning = false
+local learnDeadline = 0
+local learned = nil
+local callLog = {}
+local hookInstalled = false
+local hookLive = true
+local function relationFor(arg, entry)
+if arg == entry.inst then
+return { kind = "inst" }
+end
+if typeof(arg) == "Instance" and arg:IsDescendantOf(entry.inst) then
+local path, cur = {}, arg
+while cur and cur ~= entry.inst do
+table.insert(path, 1, cur.Name)
+cur = cur.Parent
+end
+return { kind = "path", path = path }
+end
+return nil
+end
+local function resolveRelation(rel, entry)
+if rel.kind == "inst" then
+return entry.inst
+end
+local cur = entry.inst
+for _, nm in ipairs(rel.path) do
+cur = cur and cur:FindFirstChild(nm)
+end
+return cur
+end
+local function printCallLog()
+print("[ARUXIA] ---- remote calls seen while learning ----")
+for _, line in ipairs(callLog) do
+print("  " .. line)
+end
+end
+local function finishLearning(success)
+learning = false
+printCallLog()
+if success and learned then
+setStatus("Learned pickup remote: " .. learned.remote.Name)
+print("[ARUXIA] learned: " .. learned.remote:GetFullName() .. " via " .. learned.method)
+else
+setStatus("No pickup remote matched; see executor console")
+end
+end
+local function onRemoteCall(remote, method, args)
+if not learning or unloaded or typeof(remote) ~= "Instance" then
+return
+end
+if not (remote:IsA("RemoteEvent") or remote:IsA("RemoteFunction")) then
+return
+end
+if #callLog < 120 then
+local parts = {}
+for i = 1, args.n do
+local a = args[i]
+if typeof(a) == "Instance" then
+parts[#parts + 1] = "<" .. a.ClassName .. " " .. a:GetFullName() .. ">"
+else
+parts[#parts + 1] = typeof(a) .. ":" .. tostring(a)
+end
+end
+callLog[#callLog + 1] = string.format("%s:%s(%s)", remote:GetFullName(), method, table.concat(parts, ", "))
+end
+for i = 1, args.n do
+local a = args[i]
+if typeof(a) == "Instance" then
+local cur, entry = a, nil
+while cur and cur ~= Workspace and cur ~= game do
+entry = items[cur]
+if entry then
+break
+end
+cur = cur.Parent
+end
+if entry then
+local template = { n = args.n }
+for j = 1, args.n do
+local rel = relationFor(args[j], entry)
+if rel then
+template[j] = { rel = rel }
+else
+template[j] = { const = args[j] }
+end
+end
+learned = { remote = remote, method = method, template = template }
+finishLearning(true)
+return
+end
+end
+end
+end
+local function installHook()
+if hookInstalled then
+return true
+end
+if not (hookmetamethod and getnamecallmethod) then
+return false
+end
+local wrap = newcclosure or function(f)
+return f
+end
+local ok = pcall(function()
+local old
+old = hookmetamethod(
+game,
+"__namecall",
+wrap(function(self, ...)
+local method = getnamecallmethod()
+if hookLive and learning and (method == "FireServer" or method == "InvokeServer") then
+if not (checkcaller and checkcaller()) then
+local args = table.pack(...)
+task.defer(onRemoteCall, self, method, args)
+end
+end
+return old(self, ...)
+end)
+)
+end)
+hookInstalled = ok
+return ok
+end
+local function startLearning()
+if learning then
+setStatus("Already learning")
+return
+end
+if itemCount == 0 then
+setStatus("No items tracked yet: wait for the scan")
+return
+end
+if not installHook() then
+setStatus("Executor has no hookmetamethod: Learn Pickup unavailable")
+return
+end
+table.clear(callLog)
+learning = true
+learnDeadline = os.clock() + CONFIG.LEARN_WINDOW_SECONDS
+setStatus(string.format("LEARNING: pick up any item by hand now (%ds)", CONFIG.LEARN_WINDOW_SECONDS))
+end
+local function fireLearned(entry)
+if not learned then
+return false
+end
+local template = learned.template
+local args = { n = template.n }
+for i = 1, template.n do
+local t = template[i]
+if t.rel then
+args[i] = resolveRelation(t.rel, entry)
+if args[i] == nil then
+return false
+end
+else
+args[i] = t.const
+end
+end
+local remote, method = learned.remote, learned.method
+task.spawn(function()
+pcall(function()
+if method == "InvokeServer" then
+remote:InvokeServer(table.unpack(args, 1, args.n))
+else
+remote:FireServer(table.unpack(args, 1, args.n))
+end
+end)
+end)
+return true
+end
+local function resolveInteract(entry)
+local prompt = entry.prompt
+if not prompt or not prompt.Parent then
+prompt = entry.inst:FindFirstChildWhichIsA("ProximityPrompt", true)
+entry.prompt = prompt
+end
+local click = nil
+if not prompt then
+click = entry.inst:FindFirstChildWhichIsA("ClickDetector", true)
+end
+return prompt, click
+end
+local function isPickedUp(entry)
+local inst = entry.inst
+return (not inst.Parent) or (not inst:IsDescendantOf(Workspace)) or belongsToPlayer(inst)
+end
+local function tryPickup(entry, hrp, attempt)
+local fired = false
+if state.useLearned and learned then
+fired = fireLearned(entry) or fired
+end
+local prompt, click = resolveInteract(entry)
+if prompt and fireproximityprompt then
+local old = prompt.HoldDuration
+pcall(function()
+prompt.HoldDuration = 0
+end)
+pcall(fireproximityprompt, prompt)
+pcall(function()
+prompt.HoldDuration = old
+end)
+fired = true
+elseif click and fireclickdetector then
+pcall(fireclickdetector, click)
+fired = true
+end
+if (not fired or attempt >= 2) and firetouchinterest and entry.root and entry.root.Parent then
+pcall(function()
+firetouchinterest(hrp, entry.root, 0)
+firetouchinterest(hrp, entry.root, 1)
+end)
+end
+end
+local function attemptPickup(entry, hrp)
+for attempt = 1, CONFIG.PICKUP_ATTEMPTS do
+if isPickedUp(entry) then
+return true
+end
+tryPickup(entry, hrp, attempt)
+local t0 = os.clock()
+repeat
+task.wait(0.05)
+until isPickedUp(entry) or os.clock() - t0 > CONFIG.PICKUP_CONFIRM_TIMEOUT
+if isPickedUp(entry) then
+return true
+end
+end
+return false
+end
+local function runGrab(list, n)
+local char = LocalPlayer.Character
+local hrp = char and char:FindFirstChild("HumanoidRootPart")
+if not hrp then
+return 0
+end
+local home = hrp.CFrame
+local got = 0
+for i = 1, n do
+if unloaded then
+return got
+end
+local e = list[i]
+local c = LocalPlayer.Character
+local h = c and c:FindFirstChild("HumanoidRootPart")
+if h ~= hrp then
+return got
+end
+if e.inst.Parent and e.root.Parent and not isPickedUp(e) then
+h.CFrame = e.root.CFrame * CFrame.new(0, 3, 0)
+h.AssemblyLinearVelocity = Vector3.zero
+RunService.Heartbeat:Wait()
+if attemptPickup(e, h) then
+got += 1
+end
+task.wait(CONFIG.GRAB_DELAY)
+end
+end
+local c = LocalPlayer.Character
+local h = c and c:FindFirstChild("HumanoidRootPart")
+if h == hrp then
+h.CFrame = home
+h.AssemblyLinearVelocity = Vector3.zero
+end
+return got
+end
+local function runPull(list, n)
+local moved = {}
+local got = 0
+for i = 1, n do
+if unloaded then
+break
+end
+local e = list[i]
+local c = LocalPlayer.Character
+local h = c and c:FindFirstChild("HumanoidRootPart")
+if not h then
+break
+end
+if e.inst.Parent and e.root.Parent then
+local isModel = e.inst:IsA("Model")
+local original = isModel and e.inst:GetPivot() or e.root.CFrame
+local angle = (i / n) * math.pi * 2
+local r = CONFIG.BRING_RING_RADIUS
+local cf = h.CFrame * CFrame.new(math.cos(angle) * r, -1.5, math.sin(angle) * r)
+pcall(function()
+if isModel then
+e.inst:PivotTo(cf)
+else
+e.root.CFrame = cf
+end
+end)
+moved[#moved + 1] = { e = e, original = original, isModel = isModel }
+if state.autoPickup then
+RunService.Heartbeat:Wait()
+tryPickup(e, h, 1)
+task.wait(CONFIG.BRING_PICKUP_DELAY)
+end
+end
+end
+if not state.keepPulled then
+task.wait(CONFIG.PULL_RESTORE_DELAY)
+for _, m in ipairs(moved) do
+local e = m.e
+if e.inst.Parent and e.inst:IsDescendantOf(Workspace) and not belongsToPlayer(e.inst) then
+pcall(function()
+if m.isModel then
+e.inst:PivotTo(m.original)
+else
+e.root.CFrame = m.original
+end
+end)
+else
+got += 1
+end
+end
+end
+return got
+end
+local bringBusy = false
+local function runBring(onlySelected)
+if bringBusy then
+setStatus("Busy: wait for the current run")
+return
+end
+local char = LocalPlayer.Character
+local hrp = char and char:FindFirstChild("HumanoidRootPart")
+if not hrp then
+setStatus("No character")
+return
+end
+if onlySelected and not hasSelection() then
+setStatus("Select items in the Items list first")
+return
+end
+local list = {}
+for _, e in pairs(items) do
+if e.root and e.root.Parent and ((not onlySelected) or selected[e.key]) then
+list[#list + 1] = e
+end
+end
+if #list == 0 then
+setStatus("0 items matched: use Dump Nearby next to an item")
+return
+end
+local origin = hrp.Position
+table.sort(list, function(a, b)
+return (a.root.Position - origin).Magnitude < (b.root.Position - origin).Magnitude
+end)
+local n = math.min(#list, CONFIG.MAX_BRING_PER_CLICK)
+bringBusy = true
+setStatus(string.format("%s %d / %d items...", state.grabMode and "Grabbing" or "Pulling", n, #list))
+task.spawn(function()
+local ok, result = pcall(function()
+if state.grabMode then
+return runGrab(list, n)
+end
+return runPull(list, n)
+end)
+bringBusy = false
+if ok then
+setStatus(string.format("Done: %d / %d picked up", result or 0, n))
+else
+setStatus("Bring error: " .. tostring(result))
+end
+end)
+end
+local function pickupNearby()
+if bringBusy then
+setStatus("Busy: wait for the current run")
+return
+end
+local char = LocalPlayer.Character
+local hrp = char and char:FindFirstChild("HumanoidRootPart")
+if not hrp then
+setStatus("No character")
+return
+end
+local near = {}
+for _, e in pairs(items) do
+if e.root and e.root.Parent and (e.root.Position - hrp.Position).Magnitude <= CONFIG.PICKUP_NEARBY_RADIUS then
+near[#near + 1] = e
+end
+end
+if #near == 0 then
+setStatus(string.format("No tracked item within %d studs", CONFIG.PICKUP_NEARBY_RADIUS))
+return
+end
+bringBusy = true
+task.spawn(function()
+local got = 0
+for i = 1, math.min(#near, CONFIG.MAX_BRING_PER_CLICK) do
+if unloaded then
+break
+end
+if attemptPickup(near[i], hrp) then
+got += 1
+end
+end
+bringBusy = false
+setStatus(string.format("Nearby: %d / %d picked up", got, #near))
+end)
+end
+local function positionOf(d)
+if d:IsA("Terrain") then
+return nil
+end
+if d:IsA("BasePart") then
+return d.Position
+end
+if d:IsA("Model") then
+local ok, cf = pcall(d.GetPivot, d)
+return ok and cf.Position or nil
+end
+if d:IsA("Attachment") then
+return d.WorldPosition
+end
+if d:IsA("ProximityPrompt") or d:IsA("ClickDetector") then
+local p = d.Parent
+return p and positionOf(p) or nil
+end
+return nil
+end
+local function describe(d)
+local extra = ""
+if d:IsA("BasePart") then
+local s = d.Size
+extra = string.format(" size=%.1f,%.1f,%.1f anchored=%s", s.X, s.Y, s.Z, tostring(d.Anchored))
+elseif d:IsA("ProximityPrompt") then
+extra = string.format(" action='%s' object='%s'", d.ActionText, d.ObjectText)
+end
+local attrs = {}
+for k, v in pairs(d:GetAttributes()) do
+attrs[#attrs + 1] = k .. "=" .. tostring(v)
+end
+if #attrs > 0 then
+extra = extra .. " attrs{" .. table.concat(attrs, ", ") .. "}"
+end
+return string.format("  %s [%s]%s", d:GetFullName(), d.ClassName, extra)
+end
+local function dumpNearby()
+local origin = getOrigin()
+local radius = CONFIG.NEARBY_DUMP_RADIUS
+print(string.format("[ARUXIA] ---- instances within %d studs (stand next to an item or SCP) ----", radius))
+local shown = 0
+for _, d in ipairs(Workspace:GetDescendants()) do
+if shown >= 150 then
+break
+end
+if isCandidateClass(d) or d:IsA("Attachment") then
+local pos = positionOf(d)
+if pos and (pos - origin).Magnitude <= radius and not belongsToPlayer(d) then
+print(describe(d))
+shown += 1
+end
+end
+end
+setStatus(string.format("Dump Nearby: %d lines in executor console", shown))
+end
+local function dumpDebug()
+print("[ARUXIA] ---- Workspace children ----")
+local lines = 0
+for _, c in ipairs(Workspace:GetChildren()) do
+if lines >= 200 then
+break
+end
+print(string.format("  %s (%s) descendants=%d", c.Name, c.ClassName, #c:GetDescendants()))
+lines += 1
+end
+local counts = {}
+for _, d in ipairs(Workspace:GetDescendants()) do
+if d:IsA("ProximityPrompt") then
+local k = d.ActionText .. " / " .. d.ObjectText
+counts[k] = (counts[k] or 0) + 1
+end
+end
+print("[ARUXIA] ---- ProximityPrompt ActionText / ObjectText ----")
+local shown = 0
+for k, c in pairs(counts) do
+if shown >= 100 then
+break
+end
+print(string.format("  x%d  %s", c, k))
+shown += 1
+end
+print(string.format("[ARUXIA] ---- tracked SCPs: %d ----", scpCount))
+for inst, e in pairs(scps) do
+print(string.format("  %s | %s | %s", inst:GetFullName(), inst.ClassName, e.display))
+end
+print(string.format("[ARUXIA] ---- tracked items: %d ----", itemCount))
+shown = 0
+for inst, e in pairs(items) do
+if shown >= 200 then
+break
+end
+print(string.format("  %s | %s | %s | %s", inst:GetFullName(), inst.ClassName, e.display, e.category))
+shown += 1
+end
+setStatus("Debug dumped to executor console")
+end
+local origWalkSpeed = nil
+local flying = false
+local noclipTouched = setmetatable({}, { __mode = "k" })
+local function restoreNoclip()
+for part in pairs(noclipTouched) do
+if part.Parent then
+part.CanCollide = true
+end
+end
+table.clear(noclipTouched)
+end
+local function applyNoclip()
+if not state.noclip then
+return
+end
+local char = LocalPlayer.Character
+if not char then
+return
+end
+for _, part in ipairs(char:GetDescendants()) do
+if part:IsA("BasePart") and part.CanCollide then
+noclipTouched[part] = true
+part.CanCollide = false
+end
+end
+end
+local function applyMovement()
+local char = LocalPlayer.Character
+local hum = char and char:FindFirstChildOfClass("Humanoid")
+local hrp = char and char:FindFirstChild("HumanoidRootPart")
+if not hum or not hrp or hum.Health <= 0 then
+return
+end
+if state.speed then
+if origWalkSpeed == nil then
+origWalkSpeed = hum.WalkSpeed
+end
+hum.WalkSpeed = state.walkSpeed
+elseif origWalkSpeed ~= nil then
+hum.WalkSpeed = origWalkSpeed
+origWalkSpeed = nil
+end
+if state.fly then
+local cam = Workspace.CurrentCamera
+if cam and not bringBusy then
+hum.PlatformStand = true
+local upHeld = state.up or UserInputService:IsKeyDown(Enum.KeyCode.Space)
+local downHeld = state.down or UserInputService:IsKeyDown(Enum.KeyCode.LeftControl)
+hrp.AssemblyLinearVelocity = computeFlyVelocity(hum.MoveDirection, cam.CFrame.LookVector, upHeld, downHeld, state.flySpeed)
+hrp.AssemblyAngularVelocity = Vector3.zero
+flying = true
+end
+elseif flying then
+flying = false
+hum.PlatformStand = false
+hrp.AssemblyLinearVelocity = Vector3.zero
+hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+end
+end
+connect(LocalPlayer.CharacterAdded, function()
+origWalkSpeed = nil
+flying = false
+table.clear(noclipTouched)
+end)
+local function refreshItemEsp(origin)
+if not state.itemEsp then
+if next(itemEsp) ~= nil then
+for inst in pairs(itemEsp) do
+clearItemEsp(inst)
+end
+end
+return
+end
+local range = effectiveRange(state.itemRange, CONFIG.RANGE)
+local filter = state.espSelectedOnly and hasSelection()
+local cand = {}
+for inst, entry in pairs(items) do
+local root = entry.root
+if root and root.Parent and ((not filter) or selected[entry.key]) then
+local d = (root.Position - origin).Magnitude
+if d <= range then
+cand[#cand + 1] = { inst = inst, entry = entry, d = d }
+end
+end
+end
+if #cand > state.itemMax then
+table.sort(cand, function(a, b)
+return a.d < b.d
+end)
+for i = #cand, state.itemMax + 1, -1 do
+cand[i] = nil
+end
+end
+local keep = {}
+for _, c in ipairs(cand) do
+local inst, entry = c.inst, c.entry
+keep[inst] = true
+local e = itemEsp[inst]
+if not e or not e.gui.Parent then
+clearItemEsp(inst)
+local gui = mk("BillboardGui", {
+Adornee = entry.root,
+AlwaysOnTop = true,
+Size = UDim2.fromOffset(160, 32),
+StudsOffset = Vector3.new(0, 1.5, 0),
+}, espHolder)
+local label = mk("TextLabel", {
+Size = UDim2.fromScale(1, 1),
+BackgroundTransparency = 1,
+Font = Enum.Font.GothamBold,
+TextSize = 12,
+TextStrokeTransparency = 0.3,
+TextColor3 = CATEGORY_COLOR[entry.category],
+Text = "",
+}, gui)
+e = { gui = gui, label = label }
+itemEsp[inst] = e
+end
+e.label.Text = string.format("%s\n[%d]", entry.display, math.floor(c.d))
+end
+for inst in pairs(itemEsp) do
+if not keep[inst] then
+clearItemEsp(inst)
+end
+end
+end
+local function refreshScpEsp(origin)
+if not state.scpEsp then
+if next(scpEsp) ~= nil then
+for inst in pairs(scpEsp) do
+clearScpEsp(inst)
+end
+end
+return
+end
+local range = effectiveRange(state.scpRange, CONFIG.RANGE)
+local keep = {}
+for inst, entry in pairs(scps) do
+local root = entry.root
+if root and root.Parent and (root.Position - origin).Magnitude <= range then
+keep[inst] = true
+end
+end
+for inst in pairs(scpEsp) do
+if not keep[inst] then
+clearScpEsp(inst)
+end
+end
+local hlCount = 0
+for _, e in pairs(scpEsp) do
+if e.hl then
+hlCount += 1
+end
+end
+for inst in pairs(keep) do
+local entry = scps[inst]
+local root = entry.root
+local e = scpEsp[inst]
+if not e or not e.gui.Parent then
+clearScpEsp(inst)
+local hl = nil
+if hlCount < CONFIG.MAX_SCP_HIGHLIGHTS then
+hl = mk("Highlight", {
+Adornee = inst,
+FillColor = CONFIG.SCP_COLOR,
+FillTransparency = 0.6,
+OutlineColor = Color3.new(1, 1, 1),
+OutlineTransparency = 0,
+DepthMode = Enum.HighlightDepthMode.AlwaysOnTop,
+}, espHolder)
+hlCount += 1
+end
+local gui = mk("BillboardGui", {
+Adornee = root,
+AlwaysOnTop = true,
+Size = UDim2.fromOffset(180, 36),
+StudsOffset = Vector3.new(0, 3, 0),
+}, espHolder)
+local label = mk("TextLabel", {
+Size = UDim2.fromScale(1, 1),
+BackgroundTransparency = 1,
+Font = Enum.Font.GothamBold,
+TextSize = 14,
+TextStrokeTransparency = 0,
+TextColor3 = CONFIG.SCP_COLOR,
+Text = "",
+}, gui)
+e = { gui = gui, label = label, hl = hl }
+scpEsp[inst] = e
+end
+e.gui.Adornee = root
+e.label.Text = string.format("%s\n[%d]", entry.display, math.floor((root.Position - origin).Magnitude))
+end
+end
+local FB = { store = {} }
+do
+local Lighting = game:GetService("Lighting")
+local function sameValue(a, b)
+local ta = typeof(a)
+if ta ~= typeof(b) then
+return false
+end
+if ta == "number" then
+return math.abs(a - b) <= 1e-3 * math.max(1, math.abs(b))
+end
+if ta == "Color3" then
+return math.abs(a.R - b.R) < 0.005 and math.abs(a.G - b.G) < 0.005 and math.abs(a.B - b.B) < 0.005
+end
+return a == b
+end
+local function fullbrightValue(rule, cur, level)
+if rule == "Lighting.Brightness" then
+return math.max(cur, 1 + level * 0.5)
+elseif rule == "Lighting.ExposureCompensation" then
+return math.max(cur, level * 0.1)
+elseif rule == "Lighting.Ambient" or rule == "Lighting.OutdoorAmbient" then
+local v = math.min(255, 120 + level * 14) / 255
+return Color3.new(math.max(cur.R, v), math.max(cur.G, v), math.max(cur.B, v))
+elseif rule == "Lighting.FogStart" or rule == "Lighting.FogEnd" then
+return math.max(cur, 1e5)
+elseif rule == "Lighting.GlobalShadows" then
+return false
+elseif rule == "Atmosphere.Density" or rule == "Atmosphere.Haze" then
+return 0
+elseif rule == "ColorCorrectionEffect.Brightness" then
+return math.max(cur, 0)
+end
+return cur
+end
+local function enforceOn(obj, prop, level)
+local ok, cur = pcall(function()
+return obj[prop]
+end)
+if not ok then
+return
+end
+local st = FB.store[obj]
+if not st then
+st = { orig = {}, applied = {} }
+FB.store[obj] = st
+end
+local applied = st.applied[prop]
+if applied == nil or not sameValue(cur, applied) then
+st.orig[prop] = cur
+end
+local want = fullbrightValue(obj.ClassName .. "." .. prop, st.orig[prop], level)
+if not sameValue(cur, want) then
+pcall(function()
+obj[prop] = want
+end)
+end
+st.applied[prop] = want
+end
+function FB.apply()
+local level = state.fbLevel
+for _, prop in ipairs(CONFIG.FULLBRIGHT_PROPS) do
+enforceOn(Lighting, prop, level)
+end
+for _, d in ipairs(Lighting:GetChildren()) do
+if d:IsA("Atmosphere") then
+for prop in pairs(CONFIG.ATMOSPHERE_FULLBRIGHT) do
+enforceOn(d, prop, level)
+end
+elseif d:IsA("ColorCorrectionEffect") then
+enforceOn(d, "Brightness", level)
+end
+end
+end
+function FB.restore()
+for obj, st in pairs(FB.store) do
+if obj.Parent then
+for prop, orig in pairs(st.orig) do
+pcall(function()
+obj[prop] = orig
+end)
+end
+end
+end
+table.clear(FB.store)
+end
+end
+local R = { rooms = {}, count = 0, esp = {}, kinds = {} }
+do
+local function roomKind(name)
+local cached = R.kinds[name]
+if cached ~= nil then
+return cached
+end
+local sq = squash(name)
+local kind = false
+if not matchesAny(sq, CONFIG.ROOM_EXCLUDE_PATTERNS) then
+local hasScpDigits = sq:find("scp%d%d%d") ~= nil
+local hasNumberedKeyword = (sq:find("chamber") or sq:find("containment") or sq:find("cell"))
+and sq:find("%d%d%d") ~= nil
+local hasKnownScpNumber = false
+for _, num in ipairs(CONFIG.SCP_ROOM_NUMBERS) do
+if sq:find(num, 1, true) then
+hasKnownScpNumber = true
+break
+end
+end
+if sq:find("gate") or sq:find("checkpoint") then
+kind = "gate"
+elseif hasScpDigits or hasNumberedKeyword or hasKnownScpNumber then
+kind = "scp"
+elseif matchesAny(sq, CONFIG.ROOM_NAME_PATTERNS) then
+kind = "room"
+end
+end
+R.kinds[name] = kind
+return kind
+end
+local function roomDisplay(name, kind)
+local sq = squash(name)
+if kind == "gate" then
+local g = sq:match("gate([ab])")
+if g then
+return "Gate " .. g:upper()
+end
+end
+if kind == "scp" then
+local digits = name:match("[Ss][Cc][Pp][%s_%-]*(%d[%d%-]*)") or name:match("(%d%d%d%d?)")
+if digits then
+return "SCP-" .. digits .. " Room"
+end
+end
+return prettify(name)
+end
+local function boundsOf(inst)
+if inst:IsA("Model") then
+local ok, cf, size = pcall(function()
+return inst:GetBoundingBox()
+end)
+if ok then
+return cf, size
+end
+return nil, nil
+elseif inst:IsA("BasePart") then
+return inst.CFrame, inst.Size
+elseif inst:IsA("Folder") then
+local lo, hi, n = nil, nil, 0
+for _, d in ipairs(inst:GetDescendants()) do
+if d:IsA("BasePart") then
+n += 1
+local p, h = d.Position, d.Size / 2
+lo = lo and Vector3.new(math.min(lo.X, p.X - h.X), math.min(lo.Y, p.Y - h.Y), math.min(lo.Z, p.Z - h.Z)) or (p - h)
+hi = hi and Vector3.new(math.max(hi.X, p.X + h.X), math.max(hi.Y, p.Y + h.Y), math.max(hi.Z, p.Z + h.Z)) or (p + h)
+if n >= 400 then
+break
+end
+end
+end
+if n == 0 then
+return nil, nil
+end
+return CFrame.new((lo + hi) / 2), hi - lo
+end
+return nil, nil
+end
+local function anchorPart(inst)
+if inst:IsA("BasePart") then
+return inst
+end
+if inst:IsA("Model") and inst.PrimaryPart then
+return inst.PrimaryPart
+end
+return inst:FindFirstChildWhichIsA("BasePart", true)
+end
+local function clearEsp(inst)
+local e = R.esp[inst]
+if e then
+pcall(function()
+e.gui:Destroy()
+end)
+pcall(function()
+e.att:Destroy()
+end)
+R.esp[inst] = nil
+end
+end
+function R.consider(inst)
+if unloaded or not inst.Parent then
+return
+end
+if not (inst:IsA("Model") or inst:IsA("Folder") or inst:IsA("BasePart")) then
+return
+end
+if R.rooms[inst] or R.count >= CONFIG.MAX_TRACKED_ROOMS then
+return
+end
+local kind = roomKind(inst.Name)
+if not kind or scps[inst] or items[inst] or inst:IsA("Terrain") then
+return
+end
+if belongsToPlayer(inst) or hasTrackedAncestor(inst, R.rooms) then
+return
+end
+if inst:IsA("Model") and inst:FindFirstChildOfClass("Humanoid") then
+return
+end
+local cf, size = boundsOf(inst)
+if not cf then
+return
+end
+local ext = math.max(size.X, size.Y, size.Z)
+if ext < CONFIG.ROOM_MIN_EXTENT or ext > CONFIG.ROOM_MAX_EXTENT then
+return
+end
+local part = anchorPart(inst)
+if not part then
+return
+end
+R.rooms[inst] = {
+inst = inst,
+kind = kind,
+display = roomDisplay(inst.Name, kind),
+center = cf.Position,
+extent = ext,
+part = part,
+}
+R.count += 1
+end
+function R.unregister(inst)
+if R.rooms[inst] then
+R.rooms[inst] = nil
+R.count -= 1
+end
+clearEsp(inst)
+end
+function R.clear()
+for inst in pairs(R.rooms) do
+R.unregister(inst)
+end
+for inst in pairs(R.esp) do
+clearEsp(inst)
+end
+end
+function R.prune()
+for inst, e in pairs(R.rooms) do
+if not inst.Parent or not inst:IsDescendantOf(Workspace) or not e.part.Parent then
+R.unregister(inst)
+end
+end
+end
+function R.refresh(origin)
+if not state.roomEsp then
+if next(R.esp) ~= nil then
+for inst in pairs(R.esp) do
+clearEsp(inst)
+end
+end
+return
+end
+local range = effectiveRange(state.roomRange, CONFIG.RANGE)
+local cand = {}
+for inst, e in pairs(R.rooms) do
+if (not state.roomKeyOnly) or e.kind ~= "room" then
+local d = (e.center - origin).Magnitude
+if d <= range then
+cand[#cand + 1] = { inst = inst, e = e, d = d }
+end
+end
+end
+if #cand > state.roomMax then
+table.sort(cand, function(a, b)
+return a.d < b.d
+end)
+for i = #cand, state.roomMax + 1, -1 do
+cand[i] = nil
+end
+end
+local keep = {}
+for _, c in ipairs(cand) do
+keep[c.inst] = true
+local esp = R.esp[c.inst]
+if not esp or not esp.gui.Parent or not esp.att.Parent then
+clearEsp(c.inst)
+local att = Instance.new("Attachment")
+att.Name = "ARUXIA_ROOM"
+att.Parent = c.e.part
+att.WorldPosition = c.e.center
+local gui = mk("BillboardGui", {
+Adornee = att,
+AlwaysOnTop = true,
+Size = UDim2.fromOffset(210, 40),
+StudsOffset = Vector3.new(0, 4, 0),
+}, espHolder)
+local label = mk("TextLabel", {
+Size = UDim2.fromScale(1, 1),
+BackgroundTransparency = 1,
+Font = Enum.Font.GothamBold,
+TextSize = 13,
+TextStrokeTransparency = 0.2,
+TextColor3 = CONFIG.ROOM_COLORS[c.e.kind],
+Text = "",
+}, gui)
+esp = { gui = gui, label = label, att = att }
+R.esp[c.inst] = esp
+end
+esp.label.Text = string.format("%s\n[%d]", c.e.display, math.floor(c.d))
+end
+for inst in pairs(R.esp) do
+if not keep[inst] then
+clearEsp(inst)
+end
+end
+end
+function R.dump()
+print("[ARUXIA] ---- map structure (Workspace, 2 levels) ----")
+local lines = 0
+for _, c in ipairs(Workspace:GetChildren()) do
+if lines >= 250 then
+break
+end
+print(string.format("  %s [%s] children=%d", c.Name, c.ClassName, #c:GetChildren()))
+lines += 1
+if c:IsA("Model") or c:IsA("Folder") then
+local kids = c:GetChildren()
+for i = 1, math.min(#kids, 25) do
+print(string.format("      %s [%s]", kids[i].Name, kids[i].ClassName))
+lines += 1
+end
+end
+end
+print(string.format("[ARUXIA] ---- tracked rooms: %d ----", R.count))
+for inst, e in pairs(R.rooms) do
+print(string.format("  %s | %s | %s | extent %.0f", inst:GetFullName(), e.kind, e.display, e.extent))
+end
+setStatus(string.format("Dump Map: %d rooms tracked, see executor console", R.count))
+end
+end
+do
+local base = considerInstance
+considerInstance = function(inst)
+base(inst)
+R.consider(inst)
+end
+end
+local function dumpPlayers()
+print("[ARUXIA] ---- players: containers + held tools ----")
+local lines = 0
+for _, p in ipairs(Players:GetPlayers()) do
+if lines >= 200 then
+break
+end
+print(string.format("  %s | team=%s", p.Name, p.Team and p.Team.Name or "none"))
+for _, c in ipairs(p:GetChildren()) do
+print(string.format("    player/%s [%s] children=%d", c.Name, c.ClassName, #c:GetChildren()))
+lines += 1
+end
+local char = p.Character
+if char then
+for _, c in ipairs(char:GetChildren()) do
+if c:IsA("Tool") or c:IsA("Folder") or c:IsA("ValueBase") or c:IsA("Configuration") then
+print(string.format("    char/%s [%s]", c.Name, c.ClassName))
+lines += 1
+end
+end
+end
+end
+setStatus("Dump Players: see executor console")
+end
+local function rangeText(v)
+return v .. " st"
+end
+local visualsPage = newPage("Visuals")
+local movePage = newPage("Move")
+local itemsPage = newPage("Items")
+local floatPage = newPage("Float")
+addTab("Visuals", 1)
+addTab("Move", 2)
+addTab("Items", 3)
+addTab("Float", 4)
+addSection(visualsPage, "Lighting")
+addToggle(visualsPage, "Fullbright (always on)", "fullbright", function(on)
+if on then
+safe("fullbright", FB.apply)
+else
+FB.restore()
+end
+end, "fullbright", "LIGHT")
+addSlider(visualsPage, "Fullbright level", "fbLevel", CONFIG.FULLBRIGHT_LEVEL)
+addSection(visualsPage, "ESP")
+addToggle(visualsPage, "Player ESP", "playerEsp", nil, "playerEsp", "PLAYER")
+addToggle(visualsPage, "Item ESP (names)", "itemEsp", nil, "itemEsp", "ITEM")
+addToggle(visualsPage, "SCP ESP (173, 096...)", "scpEsp", nil, "scpEsp", "SCP")
+addToggle(visualsPage, "Held / Inventory ESP", "heldEsp", nil, "heldEsp", "HELD")
+addToggle(visualsPage, "Room ESP (SCP rooms, gates...)", "roomEsp", nil, "roomEsp", "ROOMS")
+addToggle(visualsPage, "Rooms: key rooms only (SCP + gates)", "roomKeyOnly")
+addSection(visualsPage, "Range (less lag on weak phones)")
+addSlider(visualsPage, "Player range", "playerRange", CONFIG.RANGE, rangeText)
+addSlider(visualsPage, "Item range", "itemRange", CONFIG.RANGE, rangeText)
+addSlider(visualsPage, "SCP range", "scpRange", CONFIG.RANGE, rangeText)
+addSlider(visualsPage, "Room range", "roomRange", CONFIG.RANGE, rangeText)
+addSlider(visualsPage, "Max items shown", "itemMax", CONFIG.ITEM_MAX_COUNT)
+addSlider(visualsPage, "Max rooms shown", "roomMax", CONFIG.ROOM_MAX_COUNT)
+addSection(visualsPage, "Tools")
+addButtonRow(visualsPage, {
+{
+text = "Rescan",
+fn = function()
+clearAllTracked()
+R.clear()
+scanWorkspace()
+end,
+primary = true,
+id = "rescan",
+short = "RESCAN",
+},
+})
+addButtonRow(visualsPage, {
+{ text = "Dump Nearby", fn = dumpNearby },
+{ text = "Dump Debug", fn = dumpDebug },
+{ text = "Dump Players", fn = dumpPlayers },
+})
+addButtonRow(visualsPage, {
+{ text = "Dump Map", fn = R.dump },
+})
+addSection(movePage, "Movement")
+addToggle(movePage, "Fly", "fly", function(on)
+if not on then
+state.up, state.down = false, false
+end
+end, "fly", "FLY")
+addToggle(movePage, "Noclip", "noclip", function(on)
+if on then
+if not state.fly then
+setStatus("Noclip without Fly = you fall through the floor")
+end
+else
+restoreNoclip()
+end
+end, "noclip", "NOCLIP")
+addToggle(movePage, "Walk speed", "speed", nil, "speed", "SPEED")
+addSlider(movePage, "Walk speed value", "walkSpeed", CONFIG.WALK_SPEED)
+addSlider(movePage, "Fly speed", "flySpeed", CONFIG.FLY_SPEED)
+addButtonRow(movePage, {
+{ text = "Fly UP (hold)", hold = "up" },
+{ text = "Fly DOWN (hold)", hold = "down" },
+})
+local itemFilterText = ""
+local listRows = {}
+local function selectedCount()
+local n = 0
+for _ in pairs(selected) do
+n += 1
+end
+return n
+end
+local function rebuildItemList()
+for _, r in ipairs(listRows) do
+r:Destroy()
+end
+table.clear(listRows)
+local groups = {}
+for _, e in pairs(items) do
+local g = groups[e.key]
+if not g then
+g = { key = e.key, display = e.display, category = e.category, count = 0 }
+groups[e.key] = g
+end
+g.count += 1
+end
+local arr = {}
+for _, g in pairs(groups) do
+if itemFilterText == "" or g.key:find(itemFilterText, 1, true) then
+arr[#arr + 1] = g
+end
+end
+table.sort(arr, function(a, b)
+local oa, ob = CATEGORY_ORDER[a.category], CATEGORY_ORDER[b.category]
+if oa ~= ob then
+return oa < ob
+end
+return a.key < b.key
+end)
+for i, g in ipairs(arr) do
+if i > CONFIG.MAX_LIST_ROWS then
+break
+end
+local row = mk("TextButton", {
+Size = UDim2.new(1, 0, 0, 34),
+BackgroundColor3 = THEME.Element,
+BorderSizePixel = 0,
+Text = "",
+AutoButtonColor = false,
+LayoutOrder = 1000 + i,
+}, itemsPage)
+corner(row, 8)
+stroke(row, THEME.ElementStroke)
+mk("TextLabel", {
+Size = UDim2.new(1, -96, 1, 0),
+Position = UDim2.fromOffset(14, 0),
+BackgroundTransparency = 1,
+Text = g.display,
+Font = Enum.Font.GothamMedium,
+TextSize = 13,
+TextColor3 = CATEGORY_COLOR[g.category],
+TextXAlignment = Enum.TextXAlignment.Left,
+TextTruncate = Enum.TextTruncate.AtEnd,
+}, row)
+mk("TextLabel", {
+Size = UDim2.fromOffset(36, 34),
+Position = UDim2.new(1, -72, 0, 0),
+BackgroundTransparency = 1,
+Text = "x" .. g.count,
+Font = Enum.Font.Gotham,
+TextSize = 12,
+TextColor3 = THEME.Muted,
+}, row)
+local box = mk("Frame", {
+Size = UDim2.fromOffset(18, 18),
+Position = UDim2.new(1, -32, 0.5, -9),
+BackgroundColor3 = selected[g.key] and THEME.Accent or THEME.Element,
+BorderSizePixel = 0,
+}, row)
+corner(box, 5)
+stroke(box, THEME.Muted)
+connect(row.Activated, function()
+if selected[g.key] then
+selected[g.key] = nil
+else
+selected[g.key] = true
+end
+box.BackgroundColor3 = selected[g.key] and THEME.Accent or THEME.Element
+setStatus(string.format("%d item type(s) selected", selectedCount()))
+end)
+listRows[#listRows + 1] = row
+end
+groupsDirty = false
+end
+local function selectWhere(pred)
+for _, e in pairs(items) do
+if pred(e) then
+selected[e.key] = true
+end
+end
+rebuildItemList()
+setStatus(string.format("%d item type(s) selected", selectedCount()))
+end
+tabHooks.Items = function()
+groupsDirty = true
+end
+addSection(itemsPage, "Bring")
+addButtonRow(itemsPage, {
+{
+text = "Bring Selected",
+fn = function()
+runBring(true)
+end,
+primary = true,
+id = "bringSel",
+short = "BRING SEL",
+},
+{
+text = "Bring All",
+fn = function()
+runBring(false)
+end,
+primary = true,
+id = "bringAll",
+short = "BRING ALL",
+},
+})
+addButtonRow(itemsPage, {
+{ text = "Pick Up Nearby", fn = pickupNearby, id = "pickupNearby", short = "PICKUP" },
+{ text = "Learn Pickup", fn = startLearning },
+})
+addToggle(itemsPage, "Grab mode (teleport, reliable)", "grabMode")
+addToggle(itemsPage, "Use learned pickup remote", "useLearned")
+addToggle(itemsPage, "Pull: auto pickup", "autoPickup")
+addToggle(itemsPage, "Pull: keep items (can desync)", "keepPulled")
+addToggle(itemsPage, "ESP selected only", "espSelectedOnly")
+addSection(itemsPage, "Item list (tap to select)")
+addButtonRow(itemsPage, {
+{
+text = "Keycards",
+fn = function()
+selectWhere(function(e)
+return e.category ~= "other"
+end)
+end,
+},
+{
+text = "All",
+fn = function()
+selectWhere(function()
+return true
+end)
+end,
+},
+{
+text = "Clear",
+fn = function()
+table.clear(selected)
+rebuildItemList()
+setStatus("Selection cleared")
+end,
+},
+})
+addInput(itemsPage, "Search item name...", function(text)
+itemFilterText = string.lower(text)
+groupsDirty = true
+end)
+local FLOAT_W, FLOAT_H = 76, 48
+local floatBtns = {}
+local floatOrder = 0
+renderAllFloats = function()
+for _, feat in ipairs(features) do
+local f = floatBtns[feat.id]
+if f then
+local on = feat.kind == "toggle" and state[feat.key] == true
+f.frame.BackgroundColor3 = on and THEME.Accent or THEME.Element
+f.title.TextColor3 = on and THEME.AccentText or THEME.Text
+f.sub.TextColor3 = on and THEME.AccentText or THEME.Muted
+f.sub.Text = feat.kind == "toggle" and (on and "ON" or "OFF") or "TAP"
+end
+end
+end
+local function setFloating(feat, on)
+if on then
+if floatBtns[feat.id] then
+return
+end
+floatOrder += 1
+local vp = viewport()
+local frame = mk("Frame", {
+Size = UDim2.fromOffset(FLOAT_W, FLOAT_H),
+Position = UDim2.fromOffset(math.max(0, vp.X - FLOAT_W - 10), 90 + ((floatOrder - 1) % 8) * (FLOAT_H + 6)),
+BackgroundColor3 = THEME.Element,
+BorderSizePixel = 0,
+Active = true,
+}, screen)
+corner(frame, 10)
+stroke(frame, THEME.ElementStroke)
+local title = mk("TextLabel", {
+Size = UDim2.new(1, -6, 0, 28),
+Position = UDim2.fromOffset(3, 4),
+BackgroundTransparency = 1,
+Text = feat.short,
+Font = Enum.Font.GothamBold,
+TextSize = 11,
+TextColor3 = THEME.Text,
+TextWrapped = true,
+}, frame)
+local sub = mk("TextLabel", {
+Size = UDim2.new(1, 0, 0, 12),
+Position = UDim2.new(0, 0, 1, -16),
+BackgroundTransparency = 1,
+Text = "",
+Font = Enum.Font.GothamMedium,
+TextSize = 10,
+TextColor3 = THEME.Muted,
+}, frame)
+floatBtns[feat.id] = { frame = frame, title = title, sub = sub }
+makeDraggable(frame, frame, function()
+if feat.kind == "toggle" then
+feat.flip()
+else
+frame.BackgroundColor3 = THEME.Accent
+title.TextColor3 = THEME.AccentText
+task.delay(0.15, function()
+renderAllFloats()
+end)
+feat.run()
+end
+end)
+renderAllFloats()
+else
+local f = floatBtns[feat.id]
+if f then
+f.frame:Destroy()
+floatBtns[feat.id] = nil
+end
+end
+end
+addSection(floatPage, "Select a feature to float it on screen")
+for _, feat in ipairs(features) do
+local card = newCard(floatPage, 38)
+mk("TextLabel", {
+Size = UDim2.new(1, -60, 1, 0),
+Position = UDim2.fromOffset(14, 0),
+BackgroundTransparency = 1,
+Text = feat.label,
+Font = Enum.Font.GothamMedium,
+TextSize = 13,
+TextColor3 = THEME.Text,
+TextXAlignment = Enum.TextXAlignment.Left,
+}, card)
+local box = mk("Frame", {
+Size = UDim2.fromOffset(18, 18),
+Position = UDim2.new(1, -32, 0.5, -9),
+BackgroundColor3 = THEME.Element,
+BorderSizePixel = 0,
+}, card)
+corner(box, 5)
+stroke(box, THEME.Muted)
+local hit = mk("TextButton", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "" }, card)
+connect(hit.Activated, function()
+local on = floatBtns[feat.id] == nil
+setFloating(feat, on)
+box.BackgroundColor3 = on and THEME.Accent or THEME.Element
+setStatus((on and "Floating: " or "Unpinned: ") .. feat.label)
+end)
+end
+showTab("Visuals")
+local openBtn = mk("TextButton", {
+Size = UDim2.fromOffset(46, 46),
+Position = UDim2.fromOffset(12, 200),
+Text = "A",
+Font = Enum.Font.GothamBold,
+TextSize = 20,
+TextColor3 = THEME.AccentText,
+BackgroundColor3 = THEME.Accent,
+AutoButtonColor = false,
+BorderSizePixel = 0,
+}, screen)
+corner(openBtn, 12)
+stroke(openBtn, THEME.ElementStroke)
+makeDraggable(openBtn, openBtn, function()
+panel.Visible = not panel.Visible
+end)
+connect(UserInputService.InputBegan, function(input, processed)
+if not processed and input.KeyCode == CONFIG.MENU_KEY then
+panel.Visible = not panel.Visible
+end
+end)
+local espAcc, itemAcc, heldAcc, pruneAcc, listAcc = 0, 0, 0, 0, 0
+connect(RunService.Heartbeat, function(dt)
+safe("movement", applyMovement)
+espAcc += dt
+if espAcc >= CONFIG.ESP_REFRESH_INTERVAL then
+espAcc = 0
+local origin = getOrigin()
+safe("playerEsp", refreshPlayerEsp, origin)
+safe("scpEsp", refreshScpEsp, origin)
+end
+itemAcc += dt
+if itemAcc >= CONFIG.ITEM_ESP_REFRESH_INTERVAL then
+itemAcc = 0
+safe("itemEsp", refreshItemEsp, getOrigin())
+safe("roomEsp", R.refresh, getOrigin())
+end
+heldAcc += dt
+if heldAcc >= CONFIG.HELD_REFRESH_INTERVAL then
+heldAcc = 0
+safe("heldEsp", refreshHeldEsp, getOrigin())
+end
+pruneAcc += dt
+if pruneAcc >= CONFIG.ITEM_PRUNE_INTERVAL then
+pruneAcc = 0
+safe("prune", pruneTracked)
+safe("pruneRooms", R.prune)
+end
+listAcc += dt
+if listAcc >= CONFIG.LIST_REFRESH_INTERVAL then
+listAcc = 0
+if groupsDirty and currentTab == "Items" and panel.Visible then
+safe("itemList", rebuildItemList)
+end
+if learning and os.clock() > learnDeadline then
+finishLearning(false)
+end
+end
+end)
+local fbBound = pcall(function()
+RunService:BindToRenderStep("ARUXIA_FULLBRIGHT", Enum.RenderPriority.Last.Value, function()
+if state.fullbright then
+safe("fullbright", FB.apply)
+end
+end)
+end)
+if not fbBound then
+connect(RunService.RenderStepped, function()
+if state.fullbright then
+safe("fullbright", FB.apply)
+end
+end)
+end
+connect(RunService.Stepped, function()
+safe("noclip", applyNoclip)
+end)
+local function unload()
+if unloaded then
+return
+end
+unloaded = true
+hookLive = false
+learning = false
+state.playerEsp, state.itemEsp, state.scpEsp, state.heldEsp = false, false, false, false
+state.fly, state.noclip, state.speed, state.fullbright = false, false, false, false
+state.roomEsp = false
+local char = LocalPlayer.Character
+local hum = char and char:FindFirstChildOfClass("Humanoid")
+local hrp = char and char:FindFirstChild("HumanoidRootPart")
+if hum then
+if origWalkSpeed ~= nil then
+hum.WalkSpeed = origWalkSpeed
+end
+if flying then
+hum.PlatformStand = false
+if hrp then
+hrp.AssemblyLinearVelocity = Vector3.zero
+end
+hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+end
+end
+restoreNoclip()
+FB.restore()
+if fbBound then
+pcall(function()
+RunService:UnbindFromRenderStep("ARUXIA_FULLBRIGHT")
+end)
+end
+clearAllPlayerEsp()
+clearAllHeldEsp()
+R.clear()
+for inst in pairs(itemEsp) do
+clearItemEsp(inst)
+end
+for inst in pairs(scpEsp) do
+clearScpEsp(inst)
+end
+for _, c in ipairs(conns) do
+pcall(function()
+c:Disconnect()
+end)
+end
+table.clear(conns)
+pcall(function()
+screen:Destroy()
+end)
+pcall(function()
+espHolder:Destroy()
+end)
+if env.ARUXIA_SCPCB and env.ARUXIA_SCPCB.Unload == unload then
+env.ARUXIA_SCPCB = nil
+end
+end
+connect(closeBtn.Activated, unload)
+connect(hideBtn.Activated, function()
+panel.Visible = false
+end)
+env.ARUXIA_SCPCB = { Unload = unload }
+scanWorkspace()
